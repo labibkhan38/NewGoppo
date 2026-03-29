@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>গপ্পো💌 - ছবিসহ পোস্ট (ফ্রি ভার্সন)</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background-color: #f0f2f5; margin: 0; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 500px; background: white; min-height: 100vh; box-shadow: 0 0 15px rgba(0,0,0,0.1); padding: 20px; }
+        h1 { color: #e91e63; text-align: center; font-size: 35px; margin-bottom: 20px; }
+        .hidden { display: none; }
+        input, textarea { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        button { width: 100%; padding: 10px; background-color: #e91e63; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; margin-bottom: 5px; }
+        .secondary-btn { background-color: #666; }
+        
+        .post-card { background: #fff; border: 1px solid #eee; padding: 15px; margin-bottom: 20px; border-radius: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); position: relative; }
+        .post-user { font-weight: bold; color: #e91e63; margin-bottom: 2px; }
+        .post-username { font-size: 12px; color: #777; margin-bottom: 8px; }
+        .post-content { color: #333; margin: 10px 0; font-size: 16px; word-wrap: break-word; white-space: pre-wrap; }
+        
+        /* ইমেজের জন্য নতুন স্টাইল */
+        .post-image { width: 100%; border-radius: 8px; margin-top: 10px; border: 1px solid #eee; }
+        .image-preview { width: 80px; border-radius: 5px; margin-bottom: 10px; border: 1px solid #ddd; }
+        .upload-label { display: inline-block; padding: 8px 15px; background: #f0f2f5; border-radius: 20px; cursor: pointer; font-size: 14px; margin-bottom: 10px; color: #555; font-weight: bold; }
+        .upload-label:hover { background: #e4e6e9; }
+        #post-image-input { display: none; }
+
+        .post-actions { position: absolute; top: 15px; right: 15px; display: flex; gap: 8px; }
+        .action-btn { background: none; border: none; color: #999; cursor: pointer; font-size: 12px; padding: 0; width: auto; font-weight: normal; margin: 0; }
+        .action-btn:hover { color: #e91e63; text-decoration: underline; }
+
+        .reaction-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding-top: 10px; border-top: 1px solid #eee; margin-bottom: 10px; }
+        .react-btn { background: #f0f2f5; border: none; padding: 5px 10px; border-radius: 20px; cursor: pointer; font-size: 14px; width: 100%; }
+        .active-react { background: #ffebee; border: 1px solid #e91e63; }
+        .comment-section { margin-top: 10px; background: #f9f9f9; padding: 10px; border-radius: 8px; }
+        .comment-item { background: #fff; padding: 5px 10px; border-radius: 5px; margin-top: 5px; font-size: 14px; border: 1px solid #f0f0f0; }
+        .comment-user { font-weight: bold; color: #e91e63; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>গপ্পো💌</h1>
+
+    <div id="auth-section">
+        <div id="signup-extra-fields">
+            <input type="text" id="full-name" placeholder="আপনার পূর্ণ নাম">
+            <input type="text" id="username" placeholder="ইউনিক ইউজারনেম (যেমন: jabin_01)">
+        </div>
+        <input type="text" id="login-id" placeholder="ইউজারনেম বা ইমেইল">
+        <input type="password" id="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)">
+        
+        <button onclick="login()">প্রবেশ করুন (Login)</button>
+        <button class="secondary-btn" onclick="signup()">নতুন অ্যাকাউন্ট খুলুন (Sign Up)</button>
+        <p id="auth-error" style="color: red; font-size: 13px; text-align: center;"></p>
+    </div>
+
+    <div id="post-section" class="hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <p> আপনাকে স্বাগতম <b id="display-name"></b>!</p>
+            <button onclick="logout()" style="width: auto; padding: 5px 10px; background: #666;">লগ-আউট</button>
+        </div>
+        
+        <textarea id="post-text" rows="3" placeholder="কি বলতে চান?"></textarea>
+        
+        <label for="post-image-input" class="upload-label">📸 ছবি যোগ করুন</label>
+        <input type="file" id="post-image-input" accept="image/*" onchange="previewImage()">
+        <div id="image-preview-container"></div>
+
+        <button id="post-btn" onclick="createPost()">পোস্ট করুন</button>
+        <div id="feed"></div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyBER_FHRPEnkQpe4pBSs2al7Vc4pnYpQKQ",
+        authDomain: "goppo-1754b.firebaseapp.com",
+        databaseURL: "https://goppo-1754b-default-rtdb.asia-southeast1.firebasedatabase.app/",
+        projectId: "goppo-1754b",
+        storageBucket: "goppo-1754b.firebasestorage.app",
+        messagingSenderId: "39232995427",
+        appId: "1:39232995427:web:601196d0a4c3b1951ff856",
+        measurementId: "G-CKG4GC20XH"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const database = firebase.database();
+
+    auth.onAuthStateChanged(async (user) => {
+        if (user) {
+            document.getElementById('auth-section').classList.add('hidden');
+            document.getElementById('post-section').classList.remove('hidden');
+            const snapshot = await database.ref('users/' + user.uid).once('value');
+            const userData = snapshot.val();
+            document.getElementById('display-name').innerText = userData ? userData.username : user.displayName;
+            loadPosts();
+        } else {
+            document.getElementById('auth-section').classList.remove('hidden');
+            document.getElementById('post-section').classList.add('hidden');
+        }
+    });
+
+    // রেজিস্ট্রেশন ও লগইন ফাংশন (আগের মতোই)
+    async function signup() {
+        const fullName = document.getElementById('full-name').value;
+        const username = document.getElementById('username').value.toLowerCase().trim();
+        const email = document.getElementById('login-id').value;
+        const password = document.getElementById('password').value;
+        if(!username || !fullName || !email.includes('@')) { alert("সঠিক তথ্য দিন!"); return; }
+        try {
+            const check = await database.ref('usernames/' + username).once('value');
+            if(check.exists()) { alert("ইউজারনেমটি ইতিমধ্যে নেওয়া হয়েছে!"); return; }
+            const res = await auth.createUserWithEmailAndPassword(email, password);
+            await res.user.updateProfile({ displayName: fullName });
+            await database.ref('usernames/' + username).set(email);
+            await database.ref('users/' + res.user.uid).set({ fullName: fullName, username: username, email: email });
+            alert("অ্যাকাউন্ট তৈরি হয়েছে!");
+        } catch (e) { document.getElementById('auth-error').innerText = e.message; }
+    }
+
+    async function login() {
+        const loginId = document.getElementById('login-id').value.toLowerCase().trim();
+        const password = document.getElementById('password').value;
+        let email = loginId;
+        try {
+            if(!loginId.includes('@')) {
+                const snap = await database.ref('usernames/' + loginId).once('value');
+                if(snap.exists()) { email = snap.val(); }
+                else { alert("ইউজারনেম পাওয়া যায়নি!"); return; }
+            }
+            await auth.signInWithEmailAndPassword(email, password);
+        } catch (e) { document.getElementById('auth-error').innerText = "ভুল ইমেইল/ইউজারনেম বা পাসওয়ার্ড!"; }
+    }
+
+    function logout() { auth.signOut(); }
+
+    // ১. ইমেজ প্রিভিউ ফাংশন
+    function previewImage() {
+        const file = document.getElementById('post-image-input').files[0];
+        const container = document.getElementById('image-preview-container');
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                container.innerHTML = `<img src="${e.target.result}" class="image-preview">`;
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    // ২. ছবিসহ পোস্ট তৈরি (Base64)
+    async function createPost() {
+        const text = document.getElementById('post-text').value;
+        const fileInput = document.getElementById('post-image-input');
+        const user = auth.currentUser;
+        const postBtn = document.getElementById('post-btn');
+
+        if (!text.trim() && !fileInput.files[0]) return;
+
+        postBtn.disabled = true;
+        postBtn.innerText = "আপলোড হচ্ছে...";
+
+        if (fileInput.files[0]) {
+            const reader = new FileReader();
+            reader.readAsDataURL(fileInput.files[0]);
+            reader.onload = async function () {
+                const base64Image = reader.result; 
+                await saveToDatabase(text, base64Image, user);
+            };
+        } else {
+            await saveToDatabase(text, "", user);
+        }
+    }
+
+    async function saveToDatabase(text, imageUrl, user) {
+        const userSnap = await database.ref('users/' + user.uid).once('value');
+        const username = userSnap.val() ? userSnap.val().username : "user";
+
+        await database.ref('posts').push({
+            user: user.displayName,
+            username: username,
+            uid: user.uid,
+            content: text,
+            imageUrl: imageUrl, 
+            timestamp: Date.now()
+        });
+
+        document.getElementById('post-text').value = "";
+        document.getElementById('post-image-input').value = "";
+        document.getElementById('image-preview-container').innerHTML = "";
+        document.getElementById('post-btn').disabled = false;
+        document.getElementById('post-btn').innerText = "পোস্ট করুন";
+    }
+
+    function deletePost(postId) {
+        if(confirm("আপনি কি নিশ্চিতভাবে এই পোস্টটি ডিলিট করতে চান?")) database.ref('posts/' + postId).remove();
+    }
+
+    async function editPost(postId, oldText) {
+        const newText = prompt("আপনার পোস্টটি এডিট করুন:", oldText);
+        if (newText !== null && newText.trim() !== "") {
+            await database.ref('posts/' + postId).update({ content: newText });
+        }
+    }
+
+    function reactToPost(postId, emoji) {
+        const user = auth.currentUser;
+        if(!user) return;
+        const ref = database.ref('posts/' + postId + '/reactions/' + user.uid);
+        ref.once('value', s => {
+            if(s.val() === emoji) ref.remove();
+            else ref.set(emoji);
+        });
+    }
+
+    async function addComment(postId) {
+        const input = document.getElementById(`input-${postId}`);
+        const user = auth.currentUser;
+        if(!input.value.trim() || !user) return;
+        const userSnap = await database.ref('users/' + user.uid).once('value');
+        database.ref('posts/' + postId + '/comments').push({
+            user: user.displayName,
+            username: userSnap.val().username,
+            text: input.value,
+            timestamp: Date.now()
+        });
+        input.value = "";
+    }
+
+    function loadPosts() {
+        database.ref('posts').orderByChild('timestamp').on('value', (snapshot) => {
+            const feed = document.getElementById('feed');
+            feed.innerHTML = "<h3>সব পোস্ট :</h3>";
+            let posts = [];
+            snapshot.forEach(c => { posts.push({ id: c.key, ...c.val() }); });
+            posts.reverse().forEach(post => {
+                const reacts = post.reactions || {};
+                const reactList = Object.values(reacts);
+                const userReact = reacts[auth.currentUser.uid] || "";
+                const isOwner = post.uid === auth.currentUser.uid;
+                
+                // ইমেজের জন্য HTML
+                const imageHTML = post.imageUrl ? `<img src="${post.imageUrl}" class="post-image">` : "";
+
+                const actionButtons = isOwner ? `
+                    <div class="post-actions">
+                        <button class="action-btn" onclick="editPost('${post.id}', \`${post.content.replace(/`/g, "\\`")}\`)">Edit</button>
+                        <button class="action-btn" onclick="deletePost('${post.id}')" style="color:red;">Delete</button>
+                    </div>` : "";
+
+                let commHTML = "";
+                if(post.comments) {
+                    Object.values(post.comments).forEach(c => {
+                        commHTML += `<div class="comment-item"><span class="comment-user">@${c.username}:</span> ${c.text}</div>`;
+                    });
+                }
+
+                feed.innerHTML += `
+                    <div class="post-card">
+                        ${actionButtons}
+                        <div class="post-user">👤 ${post.user}</div>
+                        <div class="post-username">@${post.username}</div>
+                        <div class="post-content">${post.content}</div>
+                        ${imageHTML}
+                        <div class="reaction-bar">
+                            <button class="react-btn ${userReact === '👍' ? 'active-react' : ''}" onclick="reactToPost('${post.id}', '👍')">👍 ${reactList.filter(r=>r==='👍').length}</button>
+                            <button class="react-btn ${userReact === '❤️' ? 'active-react' : ''}" onclick="reactToPost('${post.id}', '❤️')">❤️ ${reactList.filter(r=>r==='❤️').length}</button>
+                            <button class="react-btn ${userReact === '😂' ? 'active-react' : ''}" onclick="reactToPost('${post.id}', '😂')">😂 ${reactList.filter(r=>r==='😂').length}</button>
+                            <button class="react-btn ${userReact === '😮' ? 'active-react' : ''}" onclick="reactToPost('${post.id}', '😮')">😮 ${reactList.filter(r=>r==='😮').length}</button>
+                            <button class="react-btn ${userReact === '😢' ? 'active-react' : ''}" onclick="reactToPost('${post.id}', '😢')">😢 ${reactList.filter(r=>r==='😢').length}</button>
+                            <button class="react-btn ${userReact === '😡' ? 'active-react' : ''}" onclick="reactToPost('${post.id}', '😡')">😡 ${reactList.filter(r=>r==='😡').length}</button>
+                        </div>
+                        <div class="comment-section">
+                            <div id="comments-${post.id}">${commHTML}</div>
+                            <div style="display:flex; gap:5px; margin-top:5px;">
+                                <input type="text" id="input-${post.id}" style="margin:0; padding:5px; font-size:13px;" placeholder="কমেন্ট করুন...">
+                                <button style="width:auto; margin:0; padding:5px 10px;" onclick="addComment('${post.id}')">></button>
+                            </div>
+                        </div>
+                    </div>`;
+            });
+        });
+    }
+</script>
+
+</body>
+</html>
